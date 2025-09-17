@@ -1,0 +1,841 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Finans Wordle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      body {
+        -webkit-tap-highlight-color: transparent;
+      }
+      .tile-flip {
+        animation: flip 0.6s ease forwards;
+      }
+      .shake {
+        animation: shake 0.5s ease-in-out;
+      }
+      @keyframes flip {
+        0% { transform: rotateX(0deg); }
+        50% { transform: rotateX(90deg); }
+        100% { transform: rotateX(0deg); }
+      }
+      @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+        20%, 40%, 60%, 80% { transform: translateX(5px); }
+      }
+      /* Simple fade-in for modal */
+      .animate-fade-in {
+        animation: fadeIn 0.3s ease-out;
+      }
+      @keyframes fadeIn {
+        from { opacity: 0; transform: scale(0.95); }
+        to { opacity: 1; transform: scale(1); }
+      }
+    </style>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="bg-gray-900 text-white">
+    <div id="root"></div>
+    <script type="text/babel">
+      // From types.ts
+      const LetterState = {
+        CORRECT: 'correct',
+        PRESENT: 'present',
+        ABSENT: 'absent',
+      };
+
+      const GameStatus = {
+          WIN: 'WIN',
+          LOSS: 'LOSS',
+          IN_PROGRESS: 'IN_PROGRESS',
+      };
+
+      // From constants.ts
+      const WORD_LENGTH = 5;
+      const MAX_GUESSES = 6;
+
+      const WORDS = [
+        "BORSA", "FAİZ", "SENET", "HİSSE", "NAKİT", "GİDER",
+        "GELİR", "BÜTÇE", "KREDİ", "LİMİT", "RİSK", "FON", "VADE",
+        "KUR", "BRÜT", "CARİ", "CEZA", "CİRO", "DÖVİZ", "EMLAK",
+        "EMTİA", "FİRMA", "HACİZ", "HALKA", "HESAP", "HİBE",
+        "İBRA", "İCRA", "İFLAS", "İHALE", "İMZA", "İŞLEM", "KABUL",
+        "KASA", "KEFİL", "KİRA", "KOTA", "MAAŞ", "MARJ", "MÜLK",
+        "NET", "ORAN", "PAY", "RAPOR", "REHİN", "STOK",
+        "ŞİRKET", "TAKAS", "TALEP", "TÜFE", "ÜFE", "VARLIK", "VERGİ",
+        "ZARAR", "BANKA", "BONO", "ÇEK", "POLİÇE", "PİYASA",
+        "PRİM", "AKTİF", "PASİF"
+      ].filter(word => word.length === 5);
+
+      const COMMON_TURKISH_WORDS = [
+        'ABONE', 'ACABA', 'ACELE', 'ACEMİ', 'ADALE', 'ADETA', 'ADRES', 'AJANS', 'AKSAM', 'AKŞAM',
+        'ALBÜM', 'ALEYH', 'ALKOL', 'ALTIN', 'AMADE', 'AMBAR', 'AMBER', 'AMPUL', 'ANANE', 'ANCAK',
+        'ANKET', 'ANLAM', 'ANTET', 'ANTİK', 'ARABA', 'ARACI', 'ARAMA', 'ARAZİ', 'ARENA', 'AROMA',
+        'ARŞİV', 'ARTIK', 'ASKER', 'ASLEN', 'ASTIM', 'AŞEVİ', 'AŞIRI', 'ATAMA', 'ATLAS', 'ATLET',
+        'AVANS', 'AVARE', 'AYDIN', 'AYGIT', 'AYLIK', 'AYRAN', 'AYRIM', 'BACA', 'BACAK', 'BADEM',
+        'BAĞCI', 'BAĞIL', 'BAĞIM', 'BAĞIŞ', 'BAHAR', 'BAHİS', 'BAKIM', 'BAKIR', 'BAKİR', 'BALIK',
+        'BALLI', 'BALON', 'BALTA', 'BALYA', 'BAMYA', 'BANDO', 'BANJO', 'BANKA', 'BANKO', 'BANYO',
+        'BARAJ', 'BARIŞ', 'BAROK', 'BARON', 'BARUT', 'BASEN', 'BASIM', 'BASIN', 'BASİT', 'BASKI',
+        'BAŞAK', 'BAŞKA', 'BAŞLI', 'BATIK', 'BATIL', 'BATİK', 'BATON', 'BAVUL', 'BAYAN', 'BAYAT',
+        'BAYIR', 'BEBEK', 'BEDEL', 'BEDEN', 'BEKÂR', 'BEKÇİ', 'BELDE', 'BELEK', 'BELEŞ', 'BELGE',
+        'BELKİ', 'BELLİ', 'BENCE', 'BENCİ', 'BENEK', 'BENİZ', 'BENLİ', 'BERAT', 'BESİN', 'BESTE',
+        'BEŞER', 'BEŞİK', 'BEŞİZ', 'BEŞLİ', 'BETER', 'BETİK', 'BETİM', 'BETON', 'BEYAN', 'BEYAZ',
+        'BEYİN', 'BEYİT', 'BIÇAK', 'BIÇKI', 'BIYIK', 'BİBER', 'BİBLO', 'BİÇEM', 'BİÇİM', 'BİÇKİ',
+        'BİDON', 'BİLEK', 'BİLET', 'BİLGE', 'BİLGİ', 'BİLİM', 'BİLİR', 'BİLİŞ', 'BİLYE', 'BİNEK',
+        'BİRER', 'BİREY', 'BİRİM', 'BİTEY', 'BİTİK', 'BİTİM', 'BİTKİ', 'BİTÜM', 'BİZON', 'BLOKE',
+        'BODUR', 'BOĞAZ', 'BOĞUM', 'BOMBE', 'BORDA', 'BORDO', 'BORİK', 'BORSA', 'BOYAR', 'BOYCA',
+        'BOYLU', 'BOYUN', 'BOYUT', 'BOZUK', 'BÖCEK', 'BÖLEN', 'BÖLGE', 'BÖLME', 'BÖLÜK', 'BÖLÜM',
+        'BÖLÜŞ', 'BÖREK', 'BRANŞ', 'BRONZ', 'BUCAK', 'BUÇUK', 'BUDAK', 'BUGÜN', 'BUĞRA', 'BUKET',
+        'BUKLE', 'BULGU', 'BULUŞ', 'BULUT', 'BUNAK', 'BURCU', 'BURGU', 'BURMA', 'BURSA', 'BURUK',
+        'BURUN', 'BUZCU', 'BUZLU', 'BUZUL', 'BÜCÜR', 'BÜFE', 'BÜKÜM', 'BÜNYE', 'BÜST', 'BÜTÇE',
+        'BÜTÜN', 'BÜYÜK', 'CADDE', 'CAHİL', 'CAMCI', 'CAMİA', 'CAMLI', 'CANAN', 'CANLI', 'CARİ',
+        'CASUS', 'CAYIŞ', 'CAZİP', 'CEBİR', 'CELSE', 'CEMRE', 'CENAH', 'CENİN', 'CENK', 'CEPHE',
+        'CESUR', 'CEVAP', 'CEVİZ', 'CEZA', 'CEZVE', 'CIVIK', 'CİDDİ', 'CİĞER', 'CİHAN', 'CİHAT',
+        'CİHAZ', 'CİHET', 'CİLVE', 'CİMRİ', 'CİNAİ', 'CİNAS', 'CİNLİ', 'CİRİT', 'CİSİM', 'CİVAN',
+        'CİVAR', 'CONTA', 'COŞKU', 'CÖMERT', 'CUMBA', 'CUNDA', 'CUNTA', 'CÜBBE', 'CÜCE', 'CÜMLE',
+        'CÜNUN', 'CÜRET', 'CÜRÜM', 'CÜSSE', 'ÇABUK', 'ÇADIR', 'ÇAĞLA', 'ÇAĞRI', 'ÇAKAL', 'ÇAKAR',
+        'ÇAKIL', 'ÇAKIM', 'ÇAKIŞ', 'ÇAKMA', 'ÇALAR', 'ÇALGI', 'ÇALIK', 'ÇALIM', 'ÇAMUR', 'ÇANAK',
+        'ÇANTA', 'ÇAPAK', 'ÇAPLI', 'ÇAPUT', 'ÇARIK', 'ÇARKA', 'ÇARPI', 'ÇARŞI', 'ÇATAL', 'ÇATIK',
+        'ÇATKI', 'ÇAVUŞ', 'ÇAYCI', 'ÇAYIR', 'ÇEKİÇ', 'ÇEKİK', 'ÇEKİM', 'ÇEKÜL', 'ÇELİK', 'ÇELİM',
+        'ÇENET', 'ÇEPEL', 'ÇEPER', 'ÇEREZ', 'ÇEŞİT', 'ÇEŞME', 'ÇETİN', 'ÇEVİK', 'ÇEVRE', 'ÇEVRİ',
+        'ÇEYİZ', 'ÇIBAN', 'ÇIFIT', 'ÇIKAK', 'ÇIKAN', 'ÇIKAR', 'ÇIKIK', 'ÇIKIN', 'ÇIKIŞ', 'ÇIKMA',
+        'ÇINAR', 'ÇIRA', 'ÇIRAK', 'ÇİÇEK', 'ÇİFTE', 'ÇİĞDEM', 'ÇİĞLİ', 'ÇİLEK', 'ÇİLLİ', 'ÇİMEK',
+        'ÇİMEN', 'ÇİNKO', 'ÇİRİŞ', 'ÇİVİT', 'ÇİZGE', 'ÇİZGİ', 'ÇİZİK', 'ÇİZİM', 'ÇOBAN', 'ÇOCUK',
+        'ÇOKAL', 'ÇOKÇA', 'ÇOKLU', 'ÇOLAK', 'ÇOMAK', 'ÇOMAR', 'ÇORAP', 'ÇORBA', 'ÇÖKEK', 'ÇÖKEL',
+        'ÇÖKÜK', 'ÇÖPLÜ', 'ÇÖREK', 'ÇÖZÜM', 'ÇUBUK', 'ÇUKUR', 'ÇUVAL', 'ÇÜRÜK', 'DAHİL', 'DAİMA',
+        'DAİMİ', 'DAİRE', 'DAKİK', 'DALAK', 'DALAN', 'DALGA', 'DALGI', 'DALIŞ', 'DALLI', 'DALMA',
+        'DAMAK', 'DAMAR', 'DAMAT', 'DAMGA', 'DAMLA', 'DAMLI', 'DARBE', 'DAVA', 'DAVUL', 'DAYAK',
+        'DEFNE', 'DEĞER', 'DEĞİL', 'DEĞİM', 'DEĞİN', 'DEİST', 'DEKAN', 'DEKOR', 'DELGİ', 'DELİK',
+        'DELİL', 'DEMEÇ', 'DEMET', 'DEMİN', 'DEMİR', 'DEMLİ', 'DENEK', 'DENEY', 'DENGE', 'DENİM',
+        'DENİZ', 'DENLİ', 'DEPAR', 'DERBİ', 'DERGİ', 'DERİK', 'DERİN', 'DESEN', 'DESTE', 'DETAY',
+        'DEVAM', 'DEVİR', 'DEVRE', 'DEYİM', 'DEYİŞ', 'DİBEK', 'DİCLE', 'DİDAR', 'DİĞER', 'DİKEN',
+        'DİKEY', 'DİKİM', 'DİKİŞ', 'DİKİT', 'DİKİZ', 'DİKME', 'DİKSE', 'DİKTA', 'DİKTE', 'DİLCİ',
+        'DİLEK', 'DİLİM', 'DİLİŞ', 'DİLLİ', 'DİLME', 'DİNAR', 'DİNCİ', 'DİNEK', 'DİNEN', 'DİNME',
+        'DİREK', 'DİREN', 'DİREY', 'DİRİĞ', 'DİRİL', 'DİRİM', 'DİŞÇİ', 'DİŞİL', 'DİŞLİ', 'DİVAN',
+        'DİYAR', 'DİYET', 'DİYEZ', 'DİZEL', 'DİZEM', 'DİZGE', 'DİZGİ', 'DİZİM', 'DİZİN', 'DİZME',
+        'DOĞAÇ', 'DOĞAL', 'DOĞAN', 'DOĞRU', 'DOĞUM', 'DOĞUŞ', 'DOKUÇ', 'DOKUR', 'DOKUZ', 'DOLAP',
+        'DOLAR', 'DOLAY', 'DOLGU', 'DOLMA', 'DOLUŞ', 'DOMUZ', 'DONMA', 'DONÖR', 'DORUK', 'DOSYA',
+        'DOYGU', 'DOYMA', 'DOYUM', 'DOZAJ', 'DÖKÜM', 'DÖNEÇ', 'DÖNEL', 'DÖNEM', 'DÖNER', 'DÖNÜK',
+        'DÖNÜM', 'DÖNÜŞ', 'DÖŞEK', 'DÖVİZ', 'DÖVME', 'DRAMA', 'DUACI', 'DUBAR', 'DUDAK', 'DUMAN',
+        'DUMUR', 'DURAÇ', 'DURAK', 'DURGU', 'DURUM', 'DURUŞ', 'DUVAR', 'DUYAR', 'DUYGU', 'DUYMA',
+        'DUYUM', 'DUYUŞ', 'DÜBEL', 'DÜDEN', 'DÜDÜK', 'DÜĞME', 'DÜĞÜM', 'DÜĞÜN', 'DÜMEN', 'DÜNKÜ',
+        'DÜNYA', 'DÜRME', 'DÜRTÜ', 'DÜRÜM', 'DÜŞES', 'DÜŞEY', 'DÜŞKÜ', 'DÜŞME', 'DÜŞÜŞ', 'DÜVEL',
+        'DÜYUN', 'DÜZEN', 'DÜZEY', 'DÜZME', 'EBCET', 'EBEDİ', 'EBLEH', 'ECDAT', 'EDEBİ', 'EFEKT',
+        'EFLAK', 'EFSUN', 'EGALE', 'EGEMEN', 'EGOİST', 'EĞMEÇ', 'EĞMEK', 'EĞRİM', 'EHLİ', 'EHRAM',
+        'EKLER', 'EKLEM', 'EKMEK', 'EKOSE', 'EKRAN', 'EKSEN', 'EKSER', 'EKSİK', 'EKSİN', 'ELBET',
+        'ELCİK', 'ELDEN', 'ELEGE', 'ELEJİ', 'ELEME', 'ELHAK', 'ELLİK', 'ELMAS', 'ELZEM', 'EMARE',
+        'EMAYE', 'EMCEK', 'EMİCİ', 'EMLAK', 'EMMEÇ', 'EMSAL', 'EMTİA', 'EMZİK', 'ENAYİ', 'ENCAM',
+        'ENDAM', 'ENDEK', 'ENDER', 'ENFES', 'ENGEL', 'ENGİN', 'ENKAZ', 'ENLEM', 'ENZİM', 'EPEYİ',
+        'EPOPE', 'ERBAA', 'ERBAŞ', 'ERBİL', 'ERDEM', 'ERDEN', 'ERGEN', 'ERGİN', 'ERİKA', 'ERİME',
+        'ERİNÇ', 'ERKEN', 'ERKİN', 'ERLİK', 'ERMEK', 'ERMİŞ', 'EROİN', 'ERSİZ', 'ERZAK', 'ESAME',
+        'ESANS', 'ESASİ', 'ESBAV', 'ESKİL', 'ESKİZ', 'ESLEK', 'ESMER', 'ESNEK', 'ESPRİ', 'ESRAR',
+        'ESRİK', 'ESTET', 'EŞARP', 'EŞKAL', 'EŞKİN', 'EŞLEK', 'EŞLEM', 'EŞMEK', 'EŞRAF', 'ETÇİL',
+        'ETKEN', 'ETKİN', 'ETLİK', 'ETMEK', 'ETMEN', 'ETNİK', 'ETRAF', 'ETSİZ', 'EVCAF', 'EVCİL',
+        'EVDEŞ', 'EVGİN', 'EVHAM', 'EVİYE', 'EVLAT', 'EVLEK', 'EVLİK', 'EVRAK', 'EVRAT', 'EVREN',
+        'EVRİK', 'EVRİM', 'EVSAF', 'EVSEL', 'EVSİZ', 'EYLEM', 'EYLÜL', 'EYTAM', 'EYVAH', 'EZANİ',
+        'EZBER', 'EZELİ', 'EZGİÇ', 'EZGİN', 'EZİCİ', 'EZİNÇ', 'EZMEK', 'FABLA', 'FAGOT', 'FAHİŞ',
+        'FAHRİ', 'FAHTE', 'FAKAT', 'FAKİR', 'FAKÜL', 'FALAN', 'FALCI', 'FALEZ', 'FANTA', 'FANUS',
+        'FARAD', 'FARAŞ', 'FARBA', 'FASIL', 'FASİT', 'FASON', 'FATİH', 'FAUNA', 'FAYDA', 'FAZIL',
+        'FAZLA', 'FECİR', 'FEDİK', 'FEHİM', 'FEKÜL', 'FELAH', 'FELEK', 'FENER', 'FENİK', 'FENNİ',
+        'FERAH', 'FERDA', 'FERDİ', 'FERİK', 'FERLİ', 'FERMA', 'FESAT', 'FESİH', 'FETİH', 'FETİŞ',
+        'FETVA', 'FEYİZ', 'FIÇI', 'FIKRA', 'FIRÇA', 'FIRIN', 'FIRKA', 'FISKI', 'FİBER', 'FİDAN',
+        'FİDYE', 'FİİİL', 'FİKİR', 'FİKRİ', 'FİLAN', 'FİLAR', 'FİLET', 'FİLİZ', 'FİLOZ', 'FİLTRE',
+        'FİNAL', 'FİNİŞ', 'FİRAR', 'FİREZ', 'FİRMA', 'FİSKE', 'FİSTO', 'FİŞEK', 'FİTİL', 'FİTİN',
+        'FİTRE', 'FİYAT', 'FİZİK', 'FLAMA', 'FLEOL', 'FLORA', 'FLORİ', 'FLÖRE', 'FOKUS', 'FOLYO',
+        'FONDA', 'FORMA', 'FORSA', 'FORTE', 'FORUM', 'FOSİL', 'FRANK', 'FREZE', 'FRİGO', 'FUAYE',
+        'FUHUŞ', 'FULYA', 'FUNDA', 'FURYA', 'FÜSUN', 'FÜTUR', 'GABİN', 'GABRO', 'GABYA', 'GADİR',
+        'GAFİL', 'GAFLET', 'GAFUR', 'GAGAUZ', 'GAİLE', 'GAİTA', 'GALAT', 'GALİP', 'GALON', 'GAMBA',
+        'GAMET', 'GAMLI', 'GAMZE', 'GARAZ', 'GARAJ', 'GARİP', 'GAROZ', 'GAUSS', 'GAVOT', 'GAYDA',
+        'GAYET', 'GAYRI', 'GAYUR', 'GAZAP', 'GAZEL', 'GAZLI', 'GEBEŞ', 'GEBRE', 'GECİK', 'GEDİK',
+        'GEDME', 'GELEN', 'GELİN', 'GELİR', 'GELME', 'GEMİ', 'GENÇ', 'GENEL', 'GENİZ', 'GENOM',
+        'GEOİT', 'GERÇİ', 'GERÇEK', 'GERDİ', 'GEREÇ', 'GEREK', 'GEREN', 'GERGİ', 'GERİM', 'GERİZ',
+        'GERME', 'GEVEL', 'GEVEN', 'GEVEZ', 'GEYİK', 'GEYŞA', 'GEZİŞ', 'GEZME', 'GİDER', 'GİDON',
+        'GİRAY', 'GİRDİ', 'GİREN', 'GİRİM', 'GİRİŞ', 'GİRME', 'GİTAR', 'GİTME', 'GİYİM', 'GİYİŞ',
+        'GİYİT', 'GİYME', 'GİYSİ', 'GİZEM', 'GİZİL', 'GİZLİ', 'GLASE', 'GONCA', 'GORİL', 'GOTİK',
+        'GÖBEK', 'GÖBEL', 'GÖÇER', 'GÖÇME', 'GÖÇÜK', 'GÖÇÜŞ', 'GÖDEN', 'GÖDEŞ', 'GÖLET', 'GÖLGE',
+        'GÖLÜK', 'GÖMME', 'GÖMÜK', 'GÖMÜT', 'GÖNEN', 'GÖNYE', 'GÖRGÜ', 'GÖRME', 'GÖRÜM', 'GÖRÜŞ',
+        'GÖVDE', 'GÖVEK', 'GÖVEM', 'GÖYEK', 'GÖYNÜ', 'GÖYÜK', 'GÖZDE', 'GÖZLE', 'GRAFİ', 'GRENA',
+        'GRİP', 'GRİZU', 'GROGİ', 'GULAŞ', 'GULET', 'GURUP', 'GURUR', 'GUSTO', 'GÜBRE', 'GÜCÜK',
+        'GÜCÜN', 'GÜÇLÜ', 'GÜDEK', 'GÜDÜK', 'GÜDÜM', 'GÜDÜL', 'GÜLDE', 'GÜLEÇ', 'GÜLLE', 'GÜLLÜ',
+        'GÜLME', 'GÜLÜK', 'GÜLÜŞ', 'GÜMEÇ', 'GÜMÜŞ', 'GÜNAH', 'GÜNCE', 'GÜNDE', 'GÜNEŞ', 'GÜNEY',
+        'GÜNLÜ', 'GÜNÜN', 'GÜRCE', 'GÜREŞ', 'GÜRGÜ', 'GÜVEN', 'GÜZEL', 'HABEŞ', 'HABİP', 'HABİS',
+        'HACİM', 'HACİR', 'HACİZ', 'HADDE', 'HADIM', 'HADİS', 'HAFİF', 'HAFİK', 'HAFİT', 'HAFTA',
+        'HAKAN', 'HAKEM', 'HAKİR', 'HAKİM', 'HAKLI', 'HALAT', 'HALAY', 'HALEF', 'HALEN', 'HALET',
+        'HALFA', 'HALİÇ', 'HALİK', 'HALİM', 'HALİS', 'HALKA', 'HAMAK', 'HAMAL', 'HAMAM', 'HAMEL',
+        'HAMİL', 'HAMİŞ', 'HAMLA', 'HAMLE', 'HAMSE', 'HAMUR', 'HANAY', 'HANCI', 'HANDE', 'HANEK',
+        'HANGİ', 'HANIM', 'HANUT', 'HAPİS', 'HAPŞU', 'HARAP', 'HARAR', 'HARBE', 'HARBİ', 'HAREM',
+        'HARFİ', 'HARİÇ', 'HARİK', 'HARİM', 'HARİS', 'HARLI', 'HARTA', 'HASAR', 'HASAT', 'HASBİ',
+        'HASEP', 'HASIL', 'HASIM', 'HASIR', 'HASİS', 'HASPA', 'HASSA', 'HASSE', 'HASTA', 'HAŞAT',
+        'HAŞİN', 'HAŞİŞ', 'HATAY', 'HATIL', 'HATIR', 'HATİM', 'HATİP', 'HATTA', 'HATTİ', 'HAVAI',
+        'HAVAN', 'HAVAS', 'HAVLI', 'HAVLU', 'HAVRA', 'HAVSA', 'HAVUÇ', 'HAVUT', 'HAVUZ', 'HAVYA',
+        'HAYAL', 'HAYAT', 'HAYDA', 'HAYDİ', 'HAYFA', 'HAYIF', 'HAYIR', 'HAYIT', 'HAYIZ', 'HAYLİ',
+        'HAYTA', 'HAZAN', 'HAZAR', 'HAZCI', 'HAZIK', 'HAZIM', 'HAZİN', 'HAZIR', 'HAZNE', 'HECİN',
+        'HEDEF', 'HEDER', 'HEDİK', 'HEKİM', 'HELEN', 'HELKE', 'HELME', 'HELVA', 'HEMEN', 'HEMPA',
+        'HEMZE', 'HENÜZ', 'HEPSİ', 'HEREK', 'HERİF', 'HERKE', 'HERTZ', 'HESAP', 'HEVES', 'HEYBE',
+        'HEYET', 'HEZEL', 'HİCAP', 'HİCAZ', 'HİCRİ', 'HİÇBİ', 'HİDİV', 'HİDRA', 'HİKÂYE', 'HİLAF',
+        'HİLAL', 'HİLAT', 'HİLYE', 'HİMEN', 'HİNDİ', 'HİPPİ', 'HİSAR', 'HİSSE', 'HİSSİ', 'HİTAN',
+        'HİTAP', 'HİZAN', 'HİZİP', 'HOCAL', 'HOKKA', 'HOPPA', 'HORON', 'HOROZ', 'HORTA', 'HOŞAF',
+        'HOŞUR', 'HOTOZ', 'HÖDÜK', 'HÖYÜK', 'HUDUT', 'HUKUK', 'HULUL', 'HULUS', 'HUMAR', 'HUMMA',
+        'HUMUS', 'HURDA', 'HURMA', 'HURUÇ', 'HUSUF', 'HUSUS', 'HUŞU', 'HUTBE', 'HUYLU', 'HUZUR',
+        'HÜCRE', 'HÜCUM', 'HÜKÜM', 'HÜLYA', 'HÜNER', 'HÜNSA', 'HÜRLE', 'HÜRYA', 'HÜSÜN', 'HÜVEL',
+        'HÜYÜK', 'ISKAT', 'ISLAH', 'ISLAK', 'ISLIK', 'ISSıZ', 'ISTAR', 'IŞIMA', 'IŞKIN', 'IŞTIR',
+        'ITLAK', 'İBARE', 'İBATE', 'İBDAİ', 'İBİBİK', 'İBİŞ', 'İBLAĞ', 'İBNE', 'İBRA', 'İBRAZ',
+        'İBRET', 'İBRİK', 'İBZAL', 'İCBAR', 'İCMAL', 'İÇERİ', 'İÇİCİ', 'İÇKİN', 'İÇLEM', 'İÇLİK',
+        'İÇMEK', 'İÇREK', 'İÇSEL', 'İÇSİZ', 'İÇTEN', 'İÇYÜZ', 'İDADI', 'İDAME', 'İDARE', 'İDARİ',
+        'İDDİA', 'İDEAL', 'İDMAN', 'İDRAK', 'İDRAR', 'İFADE', 'İFFAF', 'İFFET', 'İFHAM', 'İFLAH',
+        'İFLAS', 'İFRAĞ', 'İFRAT', 'İFRAZ', 'İFRİT', 'İFSAT', 'İFTAR', 'İĞFAL', 'İĞLİK', 'İHALE',
+        'İHATA', 'İHLAL', 'İHMAL', 'İHRAÇ', 'İHRAM', 'İHSAN', 'İHSAS', 'İHTAR', 'İHVAN', 'İHYA',
+        'İKAME', 'İKDAM', 'İKİCİ', 'İKİLİ', 'İKİNCİ', 'İKİZ', 'İKBAL', 'İKRAH', 'İKRAM', 'İKRAR',
+        'İKRAZ', 'İLAHİ', 'İLAVE', 'İLBAY', 'İLENÇ', 'İLERİ', 'İLETİ', 'İLGEÇ', 'İLHAM', 'İLHAN',
+        'İLKAH', 'İLKEL', 'İLKİN', 'İLLET', 'İLMEK', 'İLMİK', 'İLZAM', 'İMALE', 'İMALI', 'İMAME',
+        'İMBAT', 'İMBİK', 'İMDAT', 'İMLEÇ', 'İMLİK', 'İMRAN', 'İMSAK', 'İNANÇ', 'İNCİK', 'İNCİL',
+        'İNCİR', 'İNDİS', 'İNEK', 'İNFİL', 'İNGA', 'İNHAL', 'İNKÂR', 'İNKİŞ', 'İNLİK', 'İNÖNÜ',
+        'İNSAN', 'İNŞAT', 'İNTAÇ', 'İNTAK', 'İNTAN', 'İNZAL', 'İPEKA', 'İPLİK', 'İPSİZ', 'İPTAL',
+        'İPUCU', 'İRADE', 'İRADİ', 'İRFAN', 'İRİCE', 'İRMEK', 'İRONİ', 'İRSAL', 'İRŞAT', 'İSALE',
+        'İSEVİ', 'İSHAL', 'İSLİM', 'İSMEN', 'İSMET', 'İSNAT', 'İSPAT', 'İSPİR', 'İSRİ', 'İSTEK',
+        'İSTEM', 'İSTER', 'İSTİF', 'İSTİM', 'İŞEME', 'İŞGAL', 'İŞKAL', 'İŞKİL', 'İŞLEK', 'İŞLEM',
+        'İŞMAR', 'İŞRET', 'İŞSİZ', 'İŞTAH', 'İŞTEŞ', 'İTAAT', 'İTEĞİ', 'İTHAF', 'İTHAL', 'İTHAM',
+        'İTİCİ', 'İTİLA', 'İTİNA', 'İTLİK', 'İTMEK', 'İVEDİ', 'İVESİ', 'İVGİN', 'İVME', 'İYİCE',
+        'İYİLİK', 'İZABE', 'İZAFE', 'İZAFİ', 'İZALE', 'İZHAR', 'İZİNL', 'İZLEM', 'İZNİK', 'İZOL',
+        'JAPON', 'JELOZ', 'JEST', 'JİLET', 'JOKER', 'JOKEY', 'JÜBİL', 'JÜRİ', 'KABAK', 'KABAN',
+        'KABİL', 'KABİN', 'KABİR', 'KABLO', 'KABUK', 'KABUL', 'KABUS', 'KAÇAK', 'KAÇAR', 'KAÇIK',
+        'KAÇIŞ', 'KAÇLI', 'KAÇMA', 'KADAR', 'KADEH', 'KADEM', 'KADER', 'KADİF', 'KADİM', 'KADIN',
+        'KADİR', 'KADRO', 'KAFES', 'KAFİR', 'KAĞAN', 'KAĞIT', 'KAĞNI', 'KAHIR', 'KAHPE', 'KAHVE',
+        'KAHYA', 'KAİDE', 'KAİME', 'KAKAO', 'KAKIÇ', 'KAKIM', 'KAKIŞ', 'KAKMA', 'KALAN', 'KALAS',
+        'KALAY', 'KALBİ', 'KALCI', 'KALÇA', 'KALEM', 'KALFA', 'KALIK', 'KALIM', 'KALIN', 'KALIŞ',
+        'KALIT', 'KALMA', 'KALP', 'KAMÇI', 'KAMER', 'KAMET', 'KAMGA', 'KAMIŞ', 'KAMİL', 'KAMUS',
+        'KANAL', 'KANAT', 'KANCA', 'KANIK', 'KANIŞ', 'KANIT', 'KANİŞ', 'KANLI', 'KANMA', 'KANON',
+        'KANSI', 'KANUN', 'KAPAN', 'KAPIŞ', 'KAPİK', 'KAPLI', 'KAPMA', 'KAPUT', 'KARAR', 'KARGA',
+        'KARGI', 'KARIK', 'KARIN', 'KARIŞ', 'KARLI', 'KARMA', 'KARNE', 'KARNİ', 'KARST', 'KARŞI',
+        'KARUN', 'KARYE', 'KASAP', 'KASET', 'KASIK', 'KASIM', 'KASIR', 'KASIT', 'KASKO', 'KASLI',
+        'KASMA', 'KASTİ', 'KAŞAN', 'KAŞAR', 'KAŞE', 'KAŞIK', 'KAŞLI', 'KATAR', 'KATIK', 'KATIM',
+        'KATIR', 'KATIŞ', 'KATİL', 'KATİP', 'KATKI', 'KATLI', 'KATMA', 'KATOT', 'KATRE', 'KAVAF',
+        'KAVAL', 'KAVAS', 'KAVAT', 'KAVGA', 'KAVİL', 'KAVİM', 'KAVİS', 'KAVMİ', 'KAVUK', 'KAVUN',
+        'KAVUT', 'KAYAK', 'KAYAN', 'KAYAR', 'KAYGI', 'KAYIK', 'KAYIN', 'KAYIP', 'KAYIR', 'KAYIŞ',
+        'KAYIT', 'KAYMA', 'KAYME', 'KAYRA', 'KAZAK', 'KAZAN', 'KAZAZ', 'KAZIL', 'KAZIM', 'KAZMA',
+        'KEBAP', 'KEBİR', 'KEÇE', 'KEÇİ', 'KEDER', 'KEFAL', 'KEFE', 'KEFEN', 'KEFİL', 'KEFİR',
+        'KEHİN', 'KEKEÇ', 'KEKİK', 'KEKRE', 'KELAM', 'KELEK', 'KELEM', 'KELEP', 'KELER', 'KELEŞ',
+        'KELİK', 'KELLE', 'KELLİ', 'KEMAL', 'KEMAN', 'KEMER', 'KEMHA', 'KEMİK', 'KEMRE', 'KENAR',
+        'KENDİ', 'KENEF', 'KENET', 'KEPEK', 'KEPİR', 'KEPME', 'KERDE', 'KEREM', 'KERES', 'KERİH',
+        'KERİM', 'KERİZ', 'KERKİ', 'KERTE', 'KERTİ', 'KERVAN', 'KESAT', 'KESE', 'KESEK', 'KESEL',
+        'KESEN', 'KESER', 'KESİF', 'KESİK', 'KESİM', 'KESİN', 'KESİR', 'KESİŞ', 'KESİT', 'KESKİ',
+        'KESME', 'KESRE', 'KEŞEN', 'KEŞİF', 'KEŞİK', 'KEŞİŞ', 'KEŞKE', 'KETAL', 'KETEN', 'KETUM',
+        'KEYFİ', 'KEYİF', 'KEZA', 'KIBLE', 'KIDEM', 'KILGI', 'KILIÇ', 'KILIF', 'KILIK', 'KILIŞ',
+        'KILLI', 'KILMA', 'KIMIL', 'KIMIZ', 'KINALI', 'KINLI', 'KIPIK', 'KIPMA', 'KIRAÇ', 'KIRAT',
+        'KIRAY', 'KIRCA', 'KIRCI', 'KIRIK', 'KIRIM', 'KIRKI', 'KIRMA', 'KISAS', 'KISIK', 'KISIM',
+        'KISIR', 'KISIŞ', 'KISIT', 'KISKA', 'KISKI', 'KISMA', 'KISMİ', 'KISSA', 'KIŞIN', 'KIŞIR',
+        'KIŞLA', 'KITIK', 'KITIR', 'KIYAK', 'KIYAM', 'KIYIK', 'KIYIM', 'KIYIN', 'KIYIŞ', 'KIYMA',
+        'KIZAK', 'KIZAN', 'KIZIK', 'KIZIL', 'KIZIŞ', 'KIZMA', 'KİBAR', 'KİBİR', 'KİFA', 'KİLER',
+        'KİLİM', 'KİLİT', 'KİLİZ', 'KİLLİ', 'KİLOL', 'KİLSİ', 'KİMYA', 'KİNİK', 'KİNLİ', 'KİRAZ',
+        'KİRDE', 'KİREÇ', 'KİRİL', 'KİRİŞ', 'KİRLİ', 'KİRPİ', 'KİSVE', 'KİTAP', 'KİTİN', 'KİTLE',
+        'KİTRE', 'KİZİR', 'KLAPA', 'KLEPE', 'KLİMA', 'KLİPS', 'KLİŞE', 'KOBAY', 'KOBRA', 'KOÇAK',
+        'KOÇAN', 'KOÇMA', 'KOFRA', 'KOKAK', 'KOKET', 'KOKMA', 'KOKOŞ', 'KOKOT', 'KOKOZ', 'KOKUŞ',
+        'KOLAJ', 'KOLAN', 'KOLAY', 'KOLCU', 'KOLEJ', 'KOLİK', 'KOLİT', 'KOLLU', 'KOLON', 'KOLPO',
+        'KOLSU', 'KOLYE', 'KOLZA', 'KOMAR', 'KOMBİ', 'KOMİK', 'KOMOT', 'KOMŞU', 'KOMUT', 'KONAK',
+        'KONİK', 'KONMA', 'KONSA', 'KONSO', 'KONUK', 'KONUM', 'KONUR', 'KONUŞ', 'KONUT', 'KOPAL',
+        'KOPÇA', 'KOPİL', 'KOPMA', 'KOPOL', 'KOPOY', 'KOPUK', 'KOPUZ', 'KOPYA', 'KORAL', 'KORİS',
+        'KORKU', 'KORNA', 'KORNO', 'KORSE', 'KORTE', 'KORUK', 'KORUN', 'KOTAN', 'KOTON', 'KOTRA',
+        'KOVAN', 'KOVAŞ', 'KOVMA', 'KOVUK', 'KOYAK', 'KOYAR', 'KOYMA', 'KOYUN', 'KOYUT', 'KOZAK',
+        'KÖÇEK', 'KÖFTE', 'KÖFÜN', 'KÖHNE', 'KÖKÇÜ', 'KÖKEN', 'KÖKLÜ', 'KÖKSÜ', 'KÖMBE', 'KÖMÜR',
+        'KÖPEK', 'KÖPRÜ', 'KÖPÜK', 'KÖRCÜ', 'KÖRPE', 'KÖSEM', 'KÖSNÜ', 'KÖŞEK', 'KÖTEK', 'KÖYCÜ',
+        'KÖYLÜ', 'KRAÇA', 'KRAL', 'KRAMP', 'KRAVL', 'KRAZA', 'KREDİ', 'KREMA', 'KRİKO', 'KRİPT',
+        'KRİTE', 'KROKİ', 'KROME', 'KROŞE', 'KUBAT', 'KUBBE', 'KUBUR', 'KUDAS', 'KUDUZ', 'KUDÜM',
+        'KUĞU', 'KUKLA', 'KULAÇ', 'KULAK', 'KULİS', 'KULP', 'KULÜP', 'KUMAR', 'KUMAŞ', 'KUMLA',
+        'KUMLU', 'KUMRU', 'KUMUK', 'KUMUL', 'KUNDA', 'KUNTA', 'KUPES', 'KUPLE', 'KUPON', 'KURAK',
+        'KURAL', 'KURAM', 'KURCA', 'KURGU', 'KURMA', 'KURNA', 'KURON', 'KURUL', 'KURUM', 'KURUŞ',
+        'KURUT', 'KURYA', 'KUSMA', 'KUSUR', 'KUŞAK', 'KUŞÇU', 'KUŞET', 'KUŞKU', 'KUTAN', 'KUTLU',
+        'KUTNU', 'KUTSAL', 'KUTSİ', 'KUTUP', 'KUTUR', 'KUVARS', 'KUVÖZ', 'KUYTU', 'KUYUM', 'KUZEN',
+        'KUZEY', 'KUZİN', 'KÜBİK', 'KÜÇÜK', 'KÜFLÜ', 'KÜFÜR', 'KÜKRE', 'KÜLEK', 'KÜLLİ', 'KÜLLÜ',
+        'KÜLOT', 'KÜLTE', 'KÜMES', 'KÜNCÜ', 'KÜNDE', 'KÜNYE', 'KÜPLÜ', 'KÜRDİ', 'KÜREME', 'KÜREK',
+        'KÜRİT', 'KÜRSÜ', 'KÜSKÜ', 'KÜSME', 'KÜSPE', 'KÜSUF', 'KÜSUR', 'KÜŞAT', 'KÜŞNE', 'KÜŞÜM',
+        'KÜTİN', 'KÜTLE', 'KÜTLÜ', 'KÜTÜK', 'LAÇIN', 'LADES', 'LADİK', 'LADİN', 'LAFÇI', 'LAFIZ',
+        'LAGAR', 'LAGOS', 'LAHİT', 'LAHZA', 'LAKAP', 'LAKİN', 'LAKOZ', 'LAMBA', 'LAMEL', 'LANDO',
+        'LANET', 'LANSE', 'LAPON', 'LARGO', 'LARVA', 'LATİF', 'LATİN', 'LAVAŞ', 'LAVTA', 'LAYIK',
+        'LAZCA', 'LAZIM', 'LAZUT', 'LEÇEK', 'LEDÜN', 'LEGAL', 'LEĞEN', 'LEHÇE', 'LEHİM', 'LEMİS',
+        'LENFA', 'LENTO', 'LEPİS', 'LERZE', 'LETÇE', 'LEVHA', 'LEVYE', 'LEYLA', 'LEZAR', 'LEZİZ',
+        'LİBAS', 'LİBOŞ', 'LİDER', 'LİFLİ', 'LİKEN', 'LİKİT', 'LİKÖR', 'LİMAN', 'LİMBO', 'LİMİT',
+        'LİMON', 'LİNET', 'LİNİN', 'LİPİT', 'LİPOM', 'LİRET', 'LİRİK', 'LİSAN', 'LİSEL', 'LİSTE',
+        'LİTRE', 'LİVAR', 'LİZOL', 'LOBUT', 'LODOS', 'LOGOS', 'LOJİK', 'LOKAL', 'LOKMA', 'LOKUM',
+        'LONCA', 'LOPUR', 'LORAN', 'LORT', 'LOSTRA', 'LOTOS', 'LOTTO', 'LOZAN', 'LÖKOZ', 'LÖPÜR',
+        'LÜFER', 'LÜGAT', 'LÜMEN', 'LÜNET', 'LÜPÇÜ', 'LÜTFEN', 'LÜZUM', 'MABET', 'MACUN', 'MAÇO',
+        'MADAM', 'MADDE', 'MADDİ', 'MADEM', 'MADEN', 'MADER', 'MADİK', 'MAFİŞ', 'MAFYA', 'MAGMA',
+        'MAGRİ', 'MAHAL', 'MAHFE', 'MAHİR', 'MAHUR', 'MAHUT', 'MAHVİ', 'MAHYA', 'MAİLE', 'MAİYE',
+        'MAİYET', 'MAJÖR', 'MAKAS', 'MAKRO', 'MAKSİ', 'MAKTA', 'MAKTU', 'MAKUL', 'MAKUS', 'MALAK',
+        'MALAZ', 'MALCA', 'MALCI', 'MALEN', 'MALİK', 'MALUL', 'MALUM', 'MALYA', 'MAMBO', 'MAMUL',
+        'MAMUR', 'MAMUT', 'MANAS', 'MANAT', 'MANAV', 'MANCA', 'MANDA', 'MANEJ', 'MANEN', 'MANGA',
+        'MANGO', 'MANTI', 'MANTO', 'MAPA', 'MARAL', 'MARAZ', 'MARDA', 'MARKA', 'MARKE', 'MARKİ',
+        'MARON', 'MARTI', 'MARUF', 'MARUL', 'MARUZ', 'MASAJ', 'MASAL', 'MASAT', 'MASİF', 'MASKE',
+        'MASLO', 'MASON', 'MASÖZ', 'MASTAR', 'MASUM', 'MASUN', 'MAŞER', 'MAŞUK', 'MATAH', 'MATBU',
+        'MATEM', 'MATİZ', 'MATUF', 'MAVAL', 'MAVRA', 'MAVİŞ', 'MAYAS', 'MAYIN', 'MAYIS', 'MAYNA',
+        'MAYO', 'MAZAK', 'MAZOT', 'MAZUR', 'MEBİZ', 'MEBNİ', 'MEBUS', 'MECAL', 'MECRA', 'MECUS',
+        'MEÇHUL', 'MEDAR', 'MEDET', 'MEDİH', 'MEDYA', 'MEFUL', 'MEĞER', 'MEHAZ', 'MEHDİ', 'MEHİL',
+        'MEHLE', 'MEKAN', 'MELAL', 'MELEK', 'MELES', 'MELEZ', 'MELİK', 'MELON', 'MELUL', 'MELUN',
+        'MEMAT', 'MEMBA', 'MEMNU', 'MEMUL', 'MEMUR', 'MENFA', 'MENFİ', 'MENŞE', 'MERA', 'MERAK',
+        'MERCİ', 'MEREK', 'MERES', 'MERET', 'MERİÇ', 'MERMİ', 'MESAI', 'MESAJ', 'MESEL', 'MESEN',
+        'MESİH', 'MESİRE', 'MEŞBU', 'MEŞİN', 'MEŞRU', 'MEŞUM', 'METAL', 'METAN', 'METBU', 'METİL',
+        'METİN', 'METİS', 'METOT', 'METRE', 'MEVDU', 'MEVKİ', 'MEVLA', 'MEVTA', 'MEVZİ', 'MEVZU',
+        'MEYAN', 'MEYİL', 'MEYUS', 'MEYVE', 'MEZAR', 'MEZAT', 'MEZON', 'MEZRA', 'MEZRU', 'MEZUN',
+        'MIHLI', 'MIHMA', 'MISRA', 'MICIR', 'MİNİK', 'MİRAS', 'MİRAT', 'MİSEL', 'MİSİL', 'MİSİS',
+        'MİSYON', 'MİTİL', 'MİTOS', 'MİYAR', 'MİYAV', 'MİYOM', 'MİYOP', 'MİZAÇ', 'MİZAH', 'MİZAN',
+        'MOBİL', 'MODEL', 'MODEM', 'MODÜL', 'MOĞOL', 'MOHER', 'MOLAS', 'MOLLA', 'MONAT', 'MONTE',
+        'MORAL', 'MOREN', 'MORFİ', 'MORG', 'MOTEL', 'MOTİF', 'MOTOR', 'MOZAI', 'MÖBLE', 'MÖSYÖ',
+        'MUCİP', 'MUCİR', 'MUCİT', 'MUCUK', 'MUFLA', 'MUHAL', 'MUHAM', 'MUHAT', 'MUHİK', 'MUHİL',
+        'MUHİP', 'MUHİT', 'MUJİK', 'MUKİM', 'MUKNİ', 'MUKUS', 'MUMCU', 'MUMYA', 'MUNİS', 'MURAT',
+        'MURIS', 'MUSAP', 'MUSIR', 'MUSKA', 'MUSLUK', 'MUSON', 'MUŞTA', 'MUŞTU', 'MUTA', 'MUTAF',
+        'MUTAT', 'MUTLU', 'MUVAF', 'MUYLU', 'MÜBAH', 'MÜDÜR', 'MÜFİT', 'MÜFTÜ', 'MÜHİM', 'MÜHRE',
+        'MÜHÜR', 'MÜJDE', 'MÜLKİ', 'MÜLKÜ', 'MÜMAS', 'MÜMİN', 'MÜRAİ', 'MÜRİT', 'MÜRUR', 'MÜZİK',
+        'NABIZ', 'NACAK', 'NAÇAR', 'NAÇİZ', 'NADAN', 'NADAS', 'NADİM', 'NADİR', 'NAFAK', 'NAFİA',
+        'NAFİZ', 'NAFTA', 'NAĞME', 'NAHAK', 'NAHIR', 'NAHİF', 'NAHİV', 'NAHOŞ', 'NAKAV', 'NAKDI',
+        'NAKİL', 'NAKİP', 'NAKİS', 'NAKİT', 'NAKŞİ', 'NALAN', 'NALÇA', 'NALIN', 'NAMAZ', 'NAMLI',
+        'NAMLU', 'NAMUS', 'NANİK', 'NARİN', 'NASIL', 'NASIR', 'NASİP', 'NASİR', 'NAŞİR', 'NATIK',
+        'NATIR', 'NATUK', 'NAZAL', 'NAZAR', 'NAZIM', 'NAZIR', 'NAZİL', 'NAZİR', 'NEBAT', 'NEBZE',
+        'NECİP', 'NEDBE', 'NEDEN', 'NEDİM', 'NEFER', 'NEFES', 'NEFHA', 'NEFİR', 'NEFİS', 'NEFİY',
+        'NEFTİ', 'NEHİR', 'NEHİY', 'NEKES', 'NEKRE', 'NEMÇE', 'NEMLİ', 'NESEP', 'NESİÇ', 'NESİL',
+        'NESİM', 'NESİR', 'NEŞİR', 'NEŞVE', 'NETİÇ', 'NEVİR', 'NEVRİ', 'NEYÇE', 'NEYSE', 'NEZİF',
+        'NEZİH', 'NEZİR', 'NİCEL', 'NİÇİN', 'NİDAİ', 'NİFAK', 'NİHAİ', 'NİHAN', 'NİKÂH', 'NİKEL',
+        'NİMET', 'NİNNİ', 'NİPEL', 'NİSAİ', 'NİSAN', 'NİSBİ', 'NİSPET', 'NİŞAN', 'NİTEL', 'NİYAZ',
+        'NİYET', 'NİZAM', 'NODUL', 'NOHUT', 'NOKRA', 'NOKTA', 'NOTAM', 'NOTER', 'NÖBET', 'NÖTR',
+        'NÜANS', 'NÜFUS', 'NÜFUZ', 'NÜKTE', 'NÜSHA', 'NÜZUL', 'OBRUK', 'OCAK', 'ODACI', 'ODALI',
+        'ODEON', 'ODSU', 'OFSAY', 'OĞLAK', 'OĞLAN', 'OĞMAÇ', 'OJELİ', 'OKAPI', 'OKLUK', 'OKSİT',
+        'OKTAN', 'OKTAV', 'OKUMA', 'OLASI', 'OLAY', 'OLEİK', 'OLEİN', 'OLGU', 'OLMA', 'OLMAZ',
+        'OLMUŞ', 'OLURU', 'OMBRA', 'OMLET', 'ONAMA', 'ONDAN', 'ONİKS', 'ONLU', 'ONMA', 'ONSUZ',
+        'OPERA', 'OPTİK', 'ORADA', 'ORALI', 'ORAN', 'ORASI', 'ORCİK', 'ORFOZ', 'ORGAN', 'ORGUN',
+        'ORİON', 'ORLON', 'ORMAN', 'ORTAÇ', 'ORTAK', 'ORTAM', 'ORTAY', 'ORTEZ', 'ORTÖZ', 'ORYA',
+        'OTACI', 'OTAMA', 'OTÇUL', 'OTEKİ', 'OTİST', 'OTİZM', 'OTLAK', 'OTLU', 'OTSU', 'OVAL',
+        'OVMA', 'OVMAÇ', 'OYACI', 'OYALI', 'OYDAŞ', 'OYLUM', 'OYMA', 'OYMAÇ', 'OYMAK', 'OYNAK',
+        'OYNAŞ', 'OZAN', 'OZMOZ', 'OZON', 'ÖBÜR', 'ÖDEME', 'ÖDEMİŞ', 'ÖDEV', 'ÖDÜNÇ', 'ÖĞLEN',
+        'ÖĞLEK', 'ÖĞÜN', 'ÖĞÜR', 'ÖĞÜT', 'ÖKÇE', 'ÖKSÜZ', 'ÖKÜZE', 'ÖLÇEK', 'ÖLÇER', 'ÖLÇME',
+        'ÖLÇÜM', 'ÖLÇÜN', 'ÖLÇÜT', 'ÖLMEZ', 'ÖLÜCÜ', 'ÖLÜMLÜ', 'ÖMRÜM', 'ÖNAL', 'ÖNCE', 'ÖNCEL',
+        'ÖNCÜ', 'ÖNDER', 'ÖNEM', 'ÖNERİ', 'ÖNEZE', 'ÖNLEM', 'ÖNLÜK', 'ÖNSEL', 'ÖRGÜÇ', 'ÖRGÜN',
+        'ÖRGÜT', 'ÖRME', 'ÖRNEK', 'ÖRTME', 'ÖRTÜ', 'ÖRÜCÜ', 'ÖRÜLÜ', 'ÖTME', 'ÖTÜCÜ', 'ÖTÜRÜ',
+        'ÖVGÜ', 'ÖVME', 'ÖVÜNÇ', 'ÖYKÜ', 'ÖYLE', 'ÖZDEK', 'ÖZDEN', 'ÖZDEŞ', 'ÖZEL', 'ÖZEN',
+        'ÖZERK', 'ÖZGE', 'ÖZGÜL', 'ÖZGÜN', 'ÖZGÜR', 'ÖZLEM', 'ÖZSEL', 'ÖZSU', 'PAÇAL', 'PAFTA',
+        'PAGAN', 'PAHAL', 'PAKET', 'PALAN', 'PALAS', 'PALAZ', 'PALTO', 'PAMPA', 'PAMUK', 'PANDA',
+        'PANEL', 'PANİK', 'PAPA', 'PAPEL', 'PARAF', 'PARÇA', 'PARKA', 'PARKE', 'PARPA', 'PARSA',
+        'PARTİ', 'PARYA', 'PASAJ', 'PASAK', 'PASİF', 'PASLI', 'PASÖR', 'PASTA', 'PATAK', 'PATEN',
+        'PATİK', 'PAYAN', 'PAYDA', 'PAYE', 'PAYET', 'PAYLI', 'PAZAR', 'PEÇE', 'PEDAL', 'PEDER',
+        'PEKÇE', 'PELİN', 'PELİT', 'PELTE', 'PEMBE', 'PENÇE', 'PENES', 'PENSE', 'PERDE', 'PERMA',
+        'PERMİ', 'PERON', 'PERUK', 'PERVA', 'PESEK', 'PEŞİN', 'PEŞLİ', 'PEŞTU', 'PETEK', 'PEYDA',
+        'PEYKE', 'PİDE', 'PİKAP', 'PİKE', 'PİLAV', 'PİLİÇ', 'PİLOT', 'PİNEL', 'PİNES', 'PİNTİ',
+        'PİPET', 'PİRAZ', 'PİRE', 'PİRİT', 'PİRUH', 'PİSİK', 'PİSİN', 'PİŞEK', 'PİŞİK', 'PİŞİM',
+        'PİŞME', 'PİŞTİ', 'PİYAZ', 'PİYES', 'PİYON', 'PİZZA', 'PLAJ', 'PLAKA', 'PLASE', 'PLAZA',
+        'POLAR', 'POLAT', 'POLEN', 'POLİP', 'POLİS', 'POLKA', 'POMAD', 'POMPA', 'PONZA', 'POPO',
+        'PORNO', 'PORSU', 'PORTE', 'POSTA', 'POŞET', 'POTAS', 'POTİN', 'POTUK', 'POYRA', 'PÖHRE',
+        'PRASE', 'PRENS', 'PRESE', 'PRİMA', 'PRİNT', 'PRİZ', 'PROJE', 'PROVA', 'PUAN', 'PUDRA',
+        'PULCU', 'PULLU', 'PULUÇ', 'PUMBA', 'PUNÇO', 'PUNT', 'PURSA', 'PUSAT', 'PUSET', 'PUSLU',
+        'PÜRMÜ', 'PÜRÜZ', 'PÜSÜR', 'RACON', 'RADAR', 'RADDE', 'RADON', 'RADYO', 'RAFİT', 'RAFYA',
+        'RAGBİ', 'RAHAT', 'RAHİM', 'RAHİP', 'RAHLE', 'RAHMAN', 'RAKAM', 'RAKET', 'RAKIM', 'RAKİP',
+        'RAKİT', 'RAKOR', 'RALLİ', 'RAMAK', 'RAMPA', 'RANDA', 'RAPOR', 'RASAT', 'RASIT', 'RASPA',
+        'RATIP', 'RAUNT', 'RAYBA', 'RAYİÇ', 'REAYA', 'REBAP', 'RECEP', 'REÇEL', 'REDİF', 'REFİK',
+        'REFORM', 'REGAİ', 'REGLA', 'REHİN', 'REİS', 'REJİM', 'REKAT', 'REKOR', 'REMİL', 'REMİZ',
+        'RENDE', 'RENKL', 'RENLİ', 'RESEN', 'RESİF', 'RESİM', 'RESMİ', 'RESUL', 'REŞİT', 'REŞME',
+        'REVAK', 'REVAN', 'REVAÇ', 'REVİR', 'REVİŞ', 'REYE', 'REZİL', 'RIHTI', 'RIMEL', 'RIZA',
+        'RİCAL', 'RİCAT', 'RİMEL', 'RİNG', 'RİSALE', 'RİTİM', 'RİYAL', 'ROBOT', 'RODA', 'RODEO',
+        'ROSTO', 'ROZET', 'RÖGAR', 'RÖLE', 'RÖMORK', 'RÖTAR', 'RÖTUŞ', 'RÖVAN', 'RUBAİ', 'RUBLE',
+        'RUHEN', 'RUHİ', 'RUJLU', 'RULET', 'RUMBA', 'RUMCA', 'RUMUZ', 'RUNİK', 'RUSÇA', 'RUTİN',
+        'RÜESA', 'RÜSVAY', 'RÜŞTÜ', 'RÜTBE', 'RÜYET', 'SABAH', 'SABAN', 'SABIK', 'SABIR', 'SABİT',
+        'SABUH', 'SABUN', 'SABUR', 'SAÇAK', 'SAÇIK', 'SAÇIŞ', 'SAÇLI', 'SAÇMA', 'SADAK', 'SADET',
+        'SADIK', 'SADIR', 'SADME', 'SAFÇA', 'SAFDER', 'SAFHA', 'SAFİR', 'SAFRA', 'SAĞCI', 'SAĞIM',
+        'SAĞIN', 'SAĞIR', 'SAĞLAM', 'SAĞMA', 'SAĞRI', 'SAHAF', 'SAHAN', 'SAHİH', 'SAHİL', 'SAHİP',
+        'SAHNE', 'SAHRA', 'SAHTE', 'SAİKA', 'SAKAK', 'SAKAL', 'SAKAR', 'SAKAT', 'SAKIT', 'SAKİL',
+        'SAKİM', 'SAKİN', 'SAKİT', 'SAKLI', 'SAKSİ', 'SALAH', 'SALAK', 'SALAM', 'SALAŞ', 'SALAT',
+        'SALCI', 'SALÇA', 'SALEP', 'SALGI', 'SALIK', 'SALİM', 'SALİP', 'SALLI', 'SALMA', 'SALON',
+        'SALOZ', 'SALPA', 'SALSA', 'SALTA', 'SALTO', 'SALUR', 'SALVO', 'SAMAN', 'SAMBA', 'SAMSA',
+        'SAMUR', 'SANAL', 'SANAT', 'SANCI', 'SANEK', 'SANGI', 'SANIK', 'SANLI', 'SANMA', 'SANRI',
+        'SAPAN', 'SAPIK', 'SAPIŞ', 'SAPLI', 'SAPMA', 'SARAT', 'SARAY', 'SARGI', 'SARIK', 'SARIM',
+        'SARIŞ', 'SARİH', 'SARMA', 'SARP', 'SATAŞ', 'SATEN', 'SATIŞ', 'SATIR', 'SATİR', 'SATRAP',
+        'SAVAK', 'SAVAN', 'SAVAŞ', 'SAVAT', 'SAVCI', 'SAVLA', 'SAVMA', 'SAVUR', 'SAYFA', 'SAYGI',
+        'SAYHA', 'SAYIM', 'SAYIN', 'SAYIŞ', 'SAYMA', 'SAYRI', 'SAZAK', 'SAZAN', 'SAZCI', 'SAZLI',
+        'SEANS', 'SEBAT', 'SEBEN', 'SEBEP', 'SEBİL', 'SEÇİM', 'SEÇİŞ', 'SEÇKİ', 'SEÇME', 'SEDA',
+        'SEDDE', 'SEDİR', 'SEDYE', 'SEFER', 'SEFİH', 'SEFİL', 'SEFİR', 'SEHER', 'SEHİM', 'SEHİV',
+        'SEKANS', 'SEKAT', 'SEKİZ', 'SEKME', 'SEKTE', 'SELAM', 'SELEF', 'SELEK', 'SELEN', 'SELİM',
+        'SELİS', 'SELVA', 'SELVI', 'SEMA', 'SEMAH', 'SEMAİ', 'SEMEN', 'SEMER', 'SEMİH', 'SEMİZ',
+        'SENA', 'SENET', 'SENE', 'SENİR', 'SENİT', 'SEPET', 'SEPIK', 'SERAK', 'SERAP', 'SEREN',
+        'SERGİ', 'SERİK', 'SERİM', 'SERİN', 'SERİŞ', 'SERME', 'SERUM', 'SERVİ', 'SESÇİ', 'SESLİ',
+        'SESTE', 'SEVAP', 'SEVDA', 'SEVER', 'SEVGİ', 'SEVİM', 'SEVİR', 'SEVİŞ', 'SEVME', 'SEYEK',
+        'SEYİR', 'SEYİS', 'SEYLA', 'SEYRE', 'SEZGİ', 'SEZİŞ', 'SEZON', 'SEZÜK', 'SICAK', 'SIÇAN',
+        'SIÇMA', 'SIFAT', 'SIĞLA', 'SIĞMA', 'SIHHİ', 'SIKÇA', 'SIKIM', 'SIKIŞ', 'SIKMA', 'SILAJ',
+        'SINAV', 'SINDI', 'SINIF', 'SINIK', 'SINIR', 'SINMA', 'SIRAT', 'SIRÇA', 'SIRIK', 'SIRIM',
+        'SIRLI', 'SIRMA', 'SISKA', 'SITMA', 'SIVAĞ', 'SIVIK', 'SIVIŞ', 'SİYAH', 'SİYAK', 'SİYEK',
+        'SİYER', 'SİYGA', 'SİYME', 'SİCİL', 'SİDİK', 'SİFON', 'SİGAR', 'SİĞİL', 'SİİRT', 'SİKKE',
+        'SİLÂH', 'SİLGİ', 'SİLİK', 'SİLİN', 'SİLİŞ', 'SİLME', 'SİMAV', 'SİMGE', 'SİMİT', 'SİMYA',
+        'SİNEK', 'SİNİK', 'SİNİR', 'SİNLE', 'SİNME', 'SİNSİ', 'SİNÜS', 'SİPER', 'SİPSİ', 'SİREN',
+        'SİRKE', 'SİRMO', 'SİROZ', 'SİRTO', 'SİSAL', 'SİSLİ', 'SİTEM', 'SİTİL', 'SOBE', 'SOFRA',
+        'SOFTA', 'SOĞAN', 'SOĞUK', 'SOKAK', 'SOKMA', 'SOKRA', 'SOKUŞ', 'SOLAK', 'SOLCU', 'SOLMA',
+        'SOLUK', 'SOLUŞ', 'SOMAK', 'SOMON', 'SOMUN', 'SOMUT', 'SOMYA', 'SONAR', 'SONAT', 'SONDA',
+        'SONLU', 'SONRA', 'SORGU', 'SORİT', 'SORMA', 'SORTİ', 'SORUM', 'SORUN', 'SORUŞ', 'SOYKA',
+        'SOYLU', 'SOYMA', 'SOYUŞ', 'SOYUT', 'SÖĞÜŞ', 'SÖĞÜT', 'SÖKEL', 'SÖKME', 'SÖKÜK', 'SÖKÜM',
+        'SÖKÜN', 'SÖKÜŞ', 'SÖNME', 'SÖNÜK', 'SÖVE', 'SÖVGÜ', 'SÖYLEM', 'SÖZCE', 'SÖZCÜ', 'SÖZDE',
+        'SÖZEL', 'SÖZLÜ', 'SPOR', 'STANT', 'STATÜ', 'STENO', 'STEP', 'STER', 'STİLO', 'STOK',
+        'STOP', 'SUARE', 'SUBAY', 'SUBRA', 'SUBYE', 'SUCU', 'SUCUK', 'SUÇLU', 'SUDAN', 'SUFLE',
+        'SULAK', 'SULU', 'SUMAK', 'SUNAK', 'SUNMA', 'SUNTA', 'SUNUM', 'SUNUŞ', 'SURAT', 'SURET',
+        'SUSAK', 'SUSAM', 'SUSKU', 'SUSMA', 'SUSUZ', 'SUTAŞ', 'SUVAT', 'SÜBEK', 'SÜBUT', 'SÜBYE',
+        'SÜFLİ', 'SÜJE', 'SÜKSE', 'SÜKÛN', 'SÜKÛT', 'SÜLÜK', 'SÜLÜN', 'SÜLÜS', 'SÜMEN', 'SÜMER',
+        'SÜMÜK', 'SÜNGÜ', 'SÜNNET', 'SÜNNİ', 'SÜPER', 'SÜRAT', 'SÜREÇ', 'SÜREK', 'SÜRFE', 'SÜRGÜ',
+        'SÜRME', 'SÜRRE', 'SÜRUR', 'SÜRÜM', 'SÜRÜŞ', 'SÜSEN', 'SÜSLÜ', 'SÜTÇÜ', 'SÜTLÜ', 'SÜTRE',
+        'SÜVET', 'SÜYEK', 'SÜYÜM', 'ŞAFAK', 'ŞAFİİ', 'ŞAFT', 'ŞAHAP', 'ŞAHİN', 'ŞAHİT', 'ŞAHNE',
+        'ŞAHSİ', 'ŞAİBE', 'ŞAİR', 'ŞAKA', 'ŞAKAK', 'ŞAKUL', 'ŞALAK', 'ŞALE', 'ŞAMİL', 'ŞAMOT',
+        'ŞANAL', 'ŞANLI', 'ŞANS', 'ŞAPEL', 'ŞAPKA', 'ŞAPLI', 'ŞARAP', 'ŞARKİ', 'ŞARYO', 'ŞAŞAA',
+        'ŞAŞMA', 'ŞATIR', 'ŞAVUL', 'ŞAYAK', 'ŞAYAN', 'ŞAYET', 'ŞAYİA', 'ŞAYKA', 'ŞEBEK', 'ŞECER',
+        'ŞEDDE', 'ŞEDİT', 'ŞEFİK', 'ŞEHİR', 'ŞEHİT', 'ŞEHLA', 'ŞEKEL', 'ŞEKER', 'ŞEKİL', 'ŞEKLİ',
+        'ŞEMSE', 'ŞEMSİ', 'ŞERAN', 'ŞEREF', 'ŞERİF', 'ŞERİK', 'ŞERİR', 'ŞERİT', 'ŞERPA', 'ŞETİM',
+        'ŞEVK', 'ŞEYH', 'ŞEYTAN', 'ŞİFON', 'ŞİFRE', 'ŞİİLE', 'ŞİKAR', 'ŞİLEM', 'ŞİLİN', 'ŞİLTE',
+        'ŞİMAL', 'ŞİMDİ', 'ŞİNİK', 'ŞİRAN', 'ŞİRİN', 'ŞİŞEK', 'ŞİŞİK', 'ŞİŞKO', 'ŞİŞLİ', 'ŞOFÖR',
+        'ŞORAY', 'ŞOSON', 'ŞÖBİY', 'ŞÖLEN', 'ŞÖMİZ', 'ŞÖVAL', 'ŞÖYLE', 'ŞUA', 'ŞUBAT', 'ŞUHUT',
+        'ŞURUP', 'ŞÜKÜR', 'ŞÜPHE', 'TABAK', 'TABAN', 'TABİİ', 'TABİP', 'TABİR', 'TABLA', 'TABLO',
+        'TABUR', 'TABUT', 'TABYA', 'TACİR', 'TACİZ', 'TAÇLI', 'TADAT', 'TADİL', 'TADIM', 'TAFRA',
+        'TAFTA', 'TAHIL', 'TAHİN', 'TAHTA', 'TAKAS', 'TAKAT', 'TAKIM', 'TAKİP', 'TAKKE', 'TAKLA',
+        'TAKMA', 'TAKSA', 'TAKSİ', 'TAKTİ', 'TALAK', 'TALAN', 'TALAŞ', 'TALEP', 'TALİH', 'TALİK',
+        'TALİM', 'TAMAH', 'TAMAM', 'TAMİK', 'TAMİM', 'TAMİR', 'TANEN', 'TANGO', 'TANIK', 'TANIM',
+        'TANIN', 'TANIŞ', 'TANIT', 'TANRI', 'TAPAN', 'TAPİR', 'TAPMA', 'TARAF', 'TARAK', 'TARAŞ',
+        'TARAZ', 'TARDA', 'TARİH', 'TARİK', 'TARİZ', 'TARLA', 'TARTI', 'TASAR', 'TASDI', 'TASIM',
+        'TASMA', 'TAŞAK', 'TAŞÇI', 'TAŞIL', 'TAŞIM', 'TAŞIT', 'TAŞLI', 'TAŞMA', 'TAŞRA', 'TATAR',
+        'TATİL', 'TATLI', 'TAVAF', 'TAVAN', 'TAVCI', 'TAVIR', 'TAVİZ', 'TAVLA', 'TAVLI', 'TAVUK',
+        'TAVUS', 'TAYFA', 'TAYGA', 'TAYIN', 'TAYİP', 'TEALİ', 'TEATİ', 'TEBAA', 'TEBER', 'TECVİ',
+        'TEDİP', 'TEFE', 'TEHİR', 'TEİST', 'TEİZM', 'TEKÇİ', 'TEKEL', 'TEKER', 'TEKİL', 'TEKİN',
+        'TEKİR', 'TEKİT', 'TEKKE', 'TEKLİ', 'TEKME', 'TEKNE', 'TEKST', 'TELAK', 'TELAŞ', 'TELEF',
+        'TELEK', 'TELEM', 'TELES', 'TELİF', 'TELİN', 'TELLİ', 'TELVE', 'TEMAS', 'TEMEK', 'TEMEL',
+        'TEMİN', 'TEMİZ', 'TEMPO', 'TENGE', 'TENHA', 'TENİS', 'TENOR', 'TENTE', 'TENZİ', 'TEORİ',
+        'TEPİK', 'TEPİR', 'TEPİŞ', 'TEPKE', 'TEPKİ', 'TEPME', 'TEPSİ', 'TERAS', 'TERBİ', 'TEREK',
+        'TERES', 'TERFI', 'TERİM', 'TERKİ', 'TERLİ', 'TERME', 'TERÖR', 'TERZİ', 'TESİR', 'TESİS',
+        'TESİT', 'TESTİ', 'TEŞHİ', 'TEŞNE', 'TEŞRİ', 'TETİK', 'TETİR', 'TEVDİ', 'TEVEK', 'TEVİL',
+        'TEVSİ', 'TEYEL', 'TEYİT', 'TEYZE', 'TEZAT', 'TEZEK', 'TEZLİ', 'TIBBİ', 'TIFIL', 'TIKAÇ',
+        'TIKIM', 'TIKIR', 'TIKMA', 'TINAZ', 'TINMA', 'TIPA', 'TIPKI', 'TIRIK', 'TIRIL', 'TİFÜS',
+        'TİKEL', 'TİLKİ', 'TİNER', 'TİPİK', 'TİRAJ', 'TİRAN', 'TİRAT', 'TİRİT', 'TİRİZ', 'TİRLE',
+        'TİRŞE', 'TİTAN', 'TİTİZ', 'TOHUM', 'TOKAÇ', 'TOKAT', 'TOKLU', 'TOKOZ', 'TOKUR', 'TOKYO',
+        'TOLGA', 'TOMAK', 'TOMAR', 'TONAJ', 'TONER', 'TONGA', 'TONİK', 'TONLU', 'TONOZ', 'TOPAK',
+        'TOPAL', 'TOPAÇ', 'TOPAR', 'TOPAZ', 'TOPÇU', 'TOPİK', 'TOPLA', 'TOPLU', 'TOPUK', 'TOPUR',
+        'TOPUT', 'TOPUZ', 'TORAK', 'TORBA', 'TORİK', 'TORNA', 'TORPİ', 'TORTU', 'TORUM', 'TORUN',
+        'TOSUN', 'TOTAL', 'TOTEM', 'TOYCA', 'TOYGA', 'TOYNA', 'TOZAN', 'TOZLU', 'TÖMBE', 'TÖREL',
+        'TÖREN', 'TÖRPÜ', 'TÖVBE', 'TRAFO', 'TRAKE', 'TRANS', 'TRATA', 'TRENÇ', 'TRİKO', 'TROMP',
+        'TRÖST', 'TUFAN', 'TUĞCU', 'TUĞLA', 'TUĞRA', 'TUHAF', 'TULUM', 'TULUP', 'TUMAN', 'TUMBA',
+        'TUNİK', 'TURAN', 'TURBA', 'TURBO', 'TURFA', 'TURNA', 'TURNE', 'TURNO', 'TURP', 'TURŞU',
+        'TUTAÇ', 'TUTAK', 'TUTAM', 'TUTAR', 'TUTKU', 'TUTMA', 'TUTUK', 'TUTUM', 'TUTUŞ', 'TUVAL',
+        'TUVİT', 'TUZAK', 'TUZCU', 'TUZLA', 'TUZLU', 'TÜLBEN', 'TÜMEN', 'TÜMÖR', 'TÜMCE', 'TÜMEL',
+        'TÜNEK', 'TÜNEL', 'TÜNME', 'TÜPLÜ', 'TÜRB', 'TÜREL', 'TÜREV', 'TÜRKI', 'TÜRLÜ', 'TÜRÜM',
+        'TÜTME', 'TÜTÜN', 'TÜVAN', 'TÜYDE', 'TÜYLÜ', 'TÜYSÜ', 'TÜZEL', 'TÜZÜK', 'UÇARI', 'UÇKUN',
+        'UÇKUR', 'UÇMAK', 'UÇMAN', 'UÇSUZ', 'UĞRAK', 'UĞRAŞ', 'UĞRUN', 'UKDE', 'ULAMA', 'ULEMA',
+        'ULVİ', 'UMACI', 'UMMAK', 'UMMAN', 'UMUMİ', 'UMUR', 'UNSUR', 'UNVAN', 'URBAN', 'URGAN',
+        'URHAN', 'USANÇ', 'USARE', 'USKUL', 'USKUR', 'USSAL', 'UŞAK', 'UŞKUN', 'UTANÇ', 'UTKU',
+        'UYARI', 'UYGAR', 'UYGUN', 'UYGUR', 'UYLUK', 'UYMAK', 'UYMAZ', 'UYRUK', 'UYSAL', 'UYUMA',
+        'UZAMA', 'UZAY', 'UZLET', 'UZLUK', 'UZMAN', 'ÜÇGEN', 'ÜÇGÜL', 'ÜÇLER', 'ÜÇLÜK', 'ÜÇTAŞ',
+        'ÜDEBA', 'ÜLFET', 'ÜLGER', 'ÜLKER', 'ÜLSER', 'ÜMİT', 'ÜMMET', 'ÜMRAN', 'ÜNİTE', 'ÜNLÜ',
+        'ÜREME', 'ÜREMİ', 'ÜRKME', 'ÜRKEK', 'ÜRKÜ', 'ÜRÜME', 'ÜRÜN', 'ÜRYAN', 'ÜSLUP', 'ÜSTAT',
+        'ÜSTÇE', 'ÜSTEÇ', 'ÜSTEL', 'ÜSTLÜ', 'ÜSTÜN', 'ÜŞENÇ', 'ÜŞÜME', 'ÜTÜCÜ', 'ÜTÜLÜ', 'ÜYELİK',
+        'ÜZERE', 'ÜZERİ', 'ÜZGÜN', 'ÜZLET', 'ÜZMEK', 'ÜZÜCÜ', 'ÜZÜNÇ', 'VAAZ', 'VACİP', 'VADİ',
+        'VAGON', 'VAHAM', 'VAHİM', 'VAHİT', 'VAHİY', 'VAHŞİ', 'VAKAR', 'VAKFE', 'VAKIA', 'VAKIF',
+        'VAKİT', 'VAKUM', 'VAKUR', 'VALİZ', 'VALÖR', 'VAPUR', 'VARAK', 'VARAN', 'VARDA', 'VARGI',
+        'VARIŞ', 'VARİL', 'VARİS', 'VARİT', 'VARLI', 'VARMA', 'VARTA', 'VARTO', 'VARYA', 'VASAT',
+        'VASIF', 'VASIL', 'VASTA', 'VATAN', 'VATKA', 'VATOZ', 'VECİH', 'VECİT', 'VEDİA', 'VEFAT',
+        'VEHİM', 'VEKİL', 'VELET', 'VELUR', 'VELUT', 'VERDİ', 'VEREM', 'VEREV', 'VERGİ', 'VERİM',
+        'VERİT', 'VERME', 'VEZİN', 'VEZİR', 'VEZNE', 'VİDA', 'VİDEO', 'VİLLA', 'VİRAJ', 'VİRAN',
+        'VİRÜS', 'VİSAL', 'VİTES', 'VİYAK', 'VİYOL', 'VİZON', 'VOKAL', 'VOLAN', 'VOLEY', 'VOLTA',
+        'VOTKA', 'VURGU', 'VURMA', 'VURUK', 'VURUŞ', 'VUSLAT', 'VUZUH', 'VÜCUT', 'VÜKUF', 'VÜRUT',
+        'YABAN', 'YABSI', 'YAFTA', 'YAĞAR', 'YAĞCI', 'YAĞIR', 'YAĞIŞ', 'YAĞLI', 'YAĞMA', 'YAHNİ',
+        'YAHŞİ', 'YAHUD', 'YAKIM', 'YAKIN', 'YAKIŞ', 'YAKIT', 'YAKMA', 'YAKUT', 'YALAK', 'YALAN',
+        'YALAZ', 'YALIM', 'YALIN', 'YALI', 'YALPA', 'YALPI', 'YAMAÇ', 'YAMAK', 'YAMAN', 'YAMUK',
+        'YANDA', 'YANAK', 'YANAL', 'YANAŞ', 'YANAY', 'YANCI', 'YANGI', 'YANIK', 'YANIŞ', 'YANIT',
+        'YANKI', 'YANLI', 'YANMA', 'YANSI', 'YAPAK', 'YAPAY', 'YAPIM', 'YAPIN', 'YAPIŞ', 'YAPIT',
+        'YAPMA', 'YAPRA', 'YARAK', 'YARAN', 'YARAŞ', 'YARDA', 'YARGI', 'YARIK', 'YARIM', 'YARIŞ',
+        'YARKA', 'YARMA', 'YASAK', 'YASAL', 'YASİN', 'YASLI', 'YASMA', 'YASSI', 'YAŞAM', 'YAŞÇA',
+        'YAŞIT', 'YAŞLI', 'YATAK', 'YATAY', 'YATIK', 'YATIM', 'YATIR', 'YATIŞ', 'YATMA', 'YATSI',
+        'YAVAN', 'YAVRU', 'YAVUK', 'YAVUZ', 'YAYAN', 'YAYGI', 'YAYIK', 'YAYIM', 'YAYIN', 'YAYIŞ',
+        'YAYLA', 'YAYLI', 'YAYMA', 'YAZAR', 'YAZGI', 'YAZIK', 'YAZIM', 'YAZIN', 'YAZIR', 'YAZIŞ',
+        'YAZIT', 'YAZMA', 'YEDEK', 'YEDİL', 'YEDİM', 'YEĞEN', 'YEĞİN', 'YEĞNİ', 'YEKİN', 'YEKPA',
+        'YEKTA', 'YEKUN', 'YELEÇ', 'YELEK', 'YELLİ', 'YELME', 'YEMEK', 'YEMİN', 'YEMİŞ', 'YENGE',
+        'YENİK', 'YENLİ', 'YENME', 'YERGİ', 'YEREL', 'YERİK', 'YERLİ', 'YERME', 'YEŞİM', 'YETER',
+        'YETİK', 'YETİM', 'YETKE', 'YETKİ', 'YETME', 'YEVML', 'YEYGİ', 'YEZİT', 'YİĞİT', 'YİRİK',
+        'YİTİK', 'YİTİM', 'YİVLI', 'YİVLİ', 'YOBAL', 'YOKÇU', 'YOKSA', 'YOKSUL', 'YOKUŞ', 'YOLCU',
+        'YOLLU', 'YOLMA', 'YOLUK', 'YONCA', 'YONGA', 'YONTU', 'YORGA', 'YORMA', 'YORUM', 'YOSMA',
+        'YOSUN', 'YÖNEL', 'YÖRE', 'YÖRÜK', 'YUDUM', 'YUFKA', 'YULAF', 'YULAR', 'YUMAK', 'YUMLU',
+        'YUMMA', 'YUMRU', 'YUMUK', 'YUNAK', 'YUNAN', 'YUNMA', 'YUNUS', 'YURT', 'YUTAK', 'YUTMA',
+        'YUTUM', 'YUVAK', 'YUVAR', 'YÜKLÜ', 'YÜKÇÜ', 'YÜKÜM', 'YÜKÜN', 'YÜLÜK', 'YÜREK', 'YÜSRÜ',
+        'YÜSÜN', 'YÜZDE', 'YÜZEY', 'YÜZME', 'YÜZÜK', 'ZABIT', 'ZABİT', 'ZACİR', 'ZAFER', 'ZAHİR',
+        'ZAHİT', 'ZALİM', 'ZAMAN', 'ZAMBA', 'ZAMLI', 'ZANKA', 'ZANLI', 'ZARAR', 'ZARCI', 'ZARİF',
+        'ZARSI', 'ZATEN', 'ZAYİ', 'ZEBAN', 'ZEBUN', 'ZEBUR', 'ZECİR', 'ZEFİR', 'ZEHAP', 'ZEHİR',
+        'ZEKÂ', 'ZEKER', 'ZELİL', 'ZEMİN', 'ZENCİ', 'ZENNE', 'ZERDE', 'ZERRE', 'ZEVAL', 'ZEVCE',
+        'ZIMBA', 'ZIMNİ', 'ZIRVA', 'ZİFİR', 'ZİFOS', 'ZİGOT', 'ZİHİN', 'ZİHNİ', 'ZİKİR', 'ZİLLİ',
+        'ZİLYE', 'ZİMMET', 'ZİNDE', 'ZİRA', 'ZİRVE', 'ZİYAN', 'ZONA', 'ZORBA', 'ZORCA', 'ZORLU',
+        'ZUHUR', 'ZULÜM', 'ZÜBDE', 'ZÜHRE', 'ZÜLAL', 'ZÜLÜF', 'ZÜMRE', 'ZÜPPE'
+      ];
+
+      const VALID_WORDS = [
+        ...new Set([...WORDS, ...COMMON_TURKISH_WORDS])
+      ].filter(word => word.length === 5);
+
+      const KEYBOARD_LAYOUT = [
+        ['E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 'Ğ', 'Ü'],
+        ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ş', 'İ'],
+        ['ENTER', 'Z', 'C', 'V', 'B', 'N', 'M', 'Ö', 'Ç', 'BACKSPACE'],
+      ];
+
+      // From components/Toast.tsx
+      const Toast = ({ message }) => {
+        const isVisible = !!message;
+
+        return (
+          <div
+            className={`fixed top-10 left-1/2 -translate-x-1/2 px-6 py-3 bg-gray-100 text-gray-900 font-semibold rounded-md shadow-lg transition-all duration-300 ease-in-out z-50 ${
+              isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-10'
+            }`}
+            style={{ pointerEvents: isVisible ? 'auto' : 'none' }}
+          >
+            {message}
+          </div>
+        );
+      };
+
+      // From components/Modal.tsx
+      const Modal = ({ isOpen, status, solution, onPlayAgain }) => {
+        if (!isOpen) return null;
+
+        const isWin = status === GameStatus.WIN;
+
+        return (
+          <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
+            <div className="bg-gray-800 rounded-lg shadow-xl text-center p-6 sm:p-8 max-w-sm w-full animate-fade-in">
+              <h2 className={`text-3xl font-bold mb-4 ${isWin ? 'text-green-400' : 'text-red-400'}`}>
+                {isWin ? 'Kazandın!' : 'Kaybettin!'}
+              </h2>
+              <p className="text-gray-300 mb-2">Doğru kelime:</p>
+              <p className="text-2xl font-bold tracking-widest text-yellow-400 uppercase mb-6">
+                {solution}
+              </p>
+              <button
+                onClick={onPlayAgain}
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-lg transition-colors duration-200 text-lg"
+              >
+                Tekrar Oyna
+              </button>
+            </div>
+          </div>
+        );
+      };
+
+      // From components/Keyboard.tsx
+      const BackspaceIcon = () => (
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 002.828 0L21 12M3 12l6.414-6.414a2 2 0 012.828 0L21 12" />
+        </svg>
+      );
+
+      const Keyboard = ({ onKeyPress, usedKeys }) => {
+        const getKeyClass = (key) => {
+          const state = usedKeys[key];
+          switch (state) {
+            case LetterState.CORRECT:
+              return 'bg-green-600 text-white';
+            case LetterState.PRESENT:
+              return 'bg-yellow-500 text-white';
+            case LetterState.ABSENT:
+              return 'bg-gray-800 text-gray-400';
+            default:
+              return 'bg-gray-600 hover:bg-gray-500';
+          }
+        };
+
+        return (
+          <div className="w-full max-w-lg mx-auto flex flex-col gap-1.5 px-1">
+            {KEYBOARD_LAYOUT.map((row, rowIndex) => (
+              <div key={rowIndex} className="flex justify-center gap-1.5 w-full">
+                {row.map(key => {
+                  const isSpecialKey = key === 'ENTER' || key === 'BACKSPACE';
+                  const flexClass = isSpecialKey ? 'flex-1.5' : 'flex-1';
+                  
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => onKeyPress(key)}
+                      className={`${flexClass} h-14 rounded-md font-bold uppercase flex items-center justify-center transition-colors duration-200 text-sm sm:text-base ${getKeyClass(key)}`}
+                    >
+                      {key === 'BACKSPACE' ? <BackspaceIcon /> : key}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        );
+      };
+
+      // From components/Grid.tsx
+      const getGuessStatus = (guess, solution) => {
+        const solutionLetters = solution.split('');
+        const guessLetters = guess.split('');
+        const status = Array(WORD_LENGTH).fill(LetterState.ABSENT);
+        const letterCounts = {};
+
+        solutionLetters.forEach(letter => {
+          letterCounts[letter] = (letterCounts[letter] || 0) + 1;
+        });
+
+        guessLetters.forEach((letter, i) => {
+          if (solutionLetters[i] === letter) {
+            status[i] = LetterState.CORRECT;
+            letterCounts[letter]--;
+          }
+        });
+
+        guessLetters.forEach((letter, i) => {
+          if (status[i] !== LetterState.CORRECT && solutionLetters.includes(letter) && letterCounts[letter] > 0) {
+            status[i] = LetterState.PRESENT;
+            letterCounts[letter]--;
+          }
+        });
+        
+        return status;
+      };
+
+      const Grid = ({ guesses, currentGuess, solution, isRevealing, shakeRowIndex }) => {
+        const emptyRowsCount = MAX_GUESSES - guesses.length - (guesses.length < MAX_GUESSES ? 1 : 0);
+        
+        return (
+          <div className="flex-grow flex items-center justify-center w-full">
+            <div className="grid grid-rows-6 gap-1.5 p-2" style={{ maxWidth: '350px', width: '100%' }}>
+              {guesses.map((guess, rowIndex) => (
+                <div key={rowIndex} className="grid grid-cols-5 gap-1.5">
+                  {getGuessStatus(guess, solution).map((status, letterIndex) => {
+                    const bgColor =
+                      status === LetterState.CORRECT ? 'bg-green-600' :
+                      status === LetterState.PRESENT ? 'bg-yellow-500' : 'bg-gray-700';
+
+                    return (
+                      <div
+                        key={letterIndex}
+                        className={`aspect-square w-full h-full border-2 ${bgColor} border-gray-600 flex items-center justify-center text-3xl font-bold uppercase`}
+                      >
+                        {guess[letterIndex]}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+              
+              {guesses.length < MAX_GUESSES && (
+                isRevealing ? (
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {getGuessStatus(currentGuess, solution).map((status, letterIndex) => {
+                      const bgColor =
+                        status === LetterState.CORRECT ? 'bg-green-600' :
+                        status === LetterState.PRESENT ? 'bg-yellow-500' : 'bg-gray-700';
+                      const animationDelay = `${letterIndex * 100}ms`;
+
+                      return (
+                        <div
+                          key={letterIndex}
+                          className={`aspect-square w-full h-full border-2 ${bgColor} border-gray-600 flex items-center justify-center text-3xl font-bold uppercase tile-flip`}
+                          style={{ animationDelay }}
+                        >
+                          {currentGuess[letterIndex]}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className={`grid grid-cols-5 gap-1.5 ${shakeRowIndex === guesses.length ? 'shake' : ''}`}>
+                    {Array.from({ length: WORD_LENGTH }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`aspect-square w-full h-full border-2 ${currentGuess[i] ? 'border-gray-400' : 'border-gray-600'} flex items-center justify-center text-3xl font-bold uppercase transition-all duration-200`}
+                      >
+                        {currentGuess[i]}
+                      </div>
+                    ))}
+                  </div>
+                )
+              )}
+              
+              {Array.from({ length: Math.max(0, emptyRowsCount) }).map((_, i) => (
+                <div key={i} className="grid grid-cols-5 gap-1.5">
+                  {Array.from({ length: WORD_LENGTH }).map((_, j) => (
+                    <div key={j} className="aspect-square w-full h-full border-2 border-gray-700" />
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      };
+
+      // From components/Header.tsx
+      const Header = () => {
+        return (
+          <header className="w-full border-b border-gray-600 pb-2 mb-4">
+            {/* Title removed as per user request */}
+          </header>
+        );
+      };
+
+      // From App.tsx
+      const App = () => {
+        const { useState, useEffect, useCallback } = React;
+        const [gameState, setGameState] = useState(null);
+        const [toastMessage, setToastMessage] = useState('');
+        const [isRevealing, setIsRevealing] = useState(false);
+        const [shakeRowIndex, setShakeRowIndex] = useState(null);
+
+        const showToast = (message, duration = 2000) => {
+          setToastMessage(message);
+          setTimeout(() => {
+            setToastMessage('');
+          }, duration);
+        };
+
+        const startNewGame = useCallback(() => {
+          const newSolution = WORDS[Math.floor(Math.random() * WORDS.length)];
+          const newState = {
+            solution: newSolution,
+            guesses: [],
+            currentGuess: '',
+            isGameOver: false,
+            gameStatus: GameStatus.IN_PROGRESS,
+            usedKeys: {},
+          };
+          setGameState(newState);
+          localStorage.setItem('financeWordleState', JSON.stringify(newState));
+        }, []);
+
+        useEffect(() => {
+          const savedStateJSON = localStorage.getItem('financeWordleState');
+          if (savedStateJSON) {
+            try {
+              const savedState = JSON.parse(savedStateJSON);
+              if (savedState.solution && savedState.guesses) {
+                setGameState(savedState);
+              } else {
+                startNewGame();
+              }
+            } catch (error) {
+              startNewGame();
+            }
+          } else {
+            startNewGame();
+          }
+        }, [startNewGame]);
+
+        useEffect(() => {
+          if (gameState) {
+            localStorage.setItem('financeWordleState', JSON.stringify(gameState));
+          }
+        }, [gameState]);
+
+        const handleKeyPress = useCallback((key) => {
+          if (!gameState || gameState.isGameOver || isRevealing) return;
+
+          if (key === 'ENTER') {
+            if (gameState.currentGuess.length !== WORD_LENGTH) {
+              setShakeRowIndex(gameState.guesses.length);
+              setTimeout(() => setShakeRowIndex(null), 500);
+              showToast('Yetersiz harf');
+              return;
+            }
+            if (!VALID_WORDS.includes(gameState.currentGuess)) {
+              setShakeRowIndex(gameState.guesses.length);
+              setTimeout(() => setShakeRowIndex(null), 500);
+              showToast('Kelime listesinde yok');
+              return;
+            }
+            
+            setIsRevealing(true);
+            setTimeout(() => {
+                const newGuesses = [...gameState.guesses, gameState.currentGuess];
+                const newUsedKeys = { ...gameState.usedKeys };
+
+                Array.from(gameState.currentGuess).forEach((letter, i) => {
+                  if (gameState.solution[i] === letter) {
+                    newUsedKeys[letter] = LetterState.CORRECT;
+                  } else if (gameState.solution.includes(letter) && newUsedKeys[letter] !== LetterState.CORRECT) {
+                    newUsedKeys[letter] = LetterState.PRESENT;
+                  } else if (!gameState.solution.includes(letter)) {
+                    newUsedKeys[letter] = LetterState.ABSENT;
+                  }
+                });
+
+                const isWin = gameState.currentGuess === gameState.solution;
+                const isLoss = newGuesses.length === MAX_GUESSES && !isWin;
+                const isGameOver = isWin || isLoss;
+                
+                setGameState({
+                  ...gameState,
+                  guesses: newGuesses,
+                  currentGuess: '',
+                  usedKeys: newUsedKeys,
+                  isGameOver,
+                  gameStatus: isWin ? GameStatus.WIN : isLoss ? GameStatus.LOSS : GameStatus.IN_PROGRESS,
+                });
+                setIsRevealing(false);
+            }, WORD_LENGTH * 300);
+
+            return;
+          }
+
+          if (key === 'BACKSPACE') {
+            setGameState(prev => prev ? { ...prev, currentGuess: prev.currentGuess.slice(0, -1) } : null);
+            return;
+          }
+
+          if (gameState.currentGuess.length < WORD_LENGTH && /^[A-ZÇĞİÖŞÜ]$/i.test(key)) {
+             setGameState(prev => prev ? { ...prev, currentGuess: prev.currentGuess + key.toLocaleUpperCase('tr-TR') } : null);
+          }
+        }, [gameState, isRevealing]);
+
+        useEffect(() => {
+          const listener = (e) => {
+            let key = e.key.toLocaleUpperCase('tr-TR');
+            if (key === 'I') key = 'İ'; // Handle Turkish 'i' correctly
+            if (key === 'ENTER' || key === 'BACKSPACE' || /^[A-ZÇĞİÖŞÜ]$/.test(key)) {
+              handleKeyPress(key);
+            }
+          };
+          window.addEventListener('keydown', listener);
+          return () => {
+            window.removeEventListener('keydown', listener);
+          };
+        }, [handleKeyPress]);
+
+        if (!gameState) {
+          return null; // or a loading spinner
+        }
+
+        return (
+          <div className="flex flex-col h-screen max-h-[100dvh] w-screen items-center justify-between font-sans p-2 pb-4">
+            <Header />
+            <Toast message={toastMessage} />
+            <Grid
+              guesses={gameState.guesses}
+              currentGuess={gameState.currentGuess}
+              solution={gameState.solution}
+              isRevealing={isRevealing}
+              shakeRowIndex={shakeRowIndex}
+            />
+            <Keyboard onKeyPress={handleKeyPress} usedKeys={gameState.usedKeys} />
+            <Modal
+              isOpen={gameState.isGameOver}
+              status={gameState.gameStatus}
+              solution={gameState.solution}
+              onPlayAgain={startNewGame}
+            />
+          </div>
+        );
+      };
+
+      // From index.tsx
+      const rootElement = document.getElementById('root');
+      if (!rootElement) {
+        throw new Error("Could not find root element to mount to");
+      }
+
+      const root = ReactDOM.createRoot(rootElement);
+      root.render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>
+      );
+    </script>
+  </body>
+</html>
